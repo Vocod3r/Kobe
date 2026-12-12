@@ -208,6 +208,8 @@ class Parser:
         self.expect('LBRACE')
 
         defaults = {'curiosity': 0.3, 'safety': 0.5, 'comfort': 0.5, 'efficiency': 0.5}
+        explicit = []      # keys the program actually sets, so a value that happens
+                           # to equal its default is still treated as chosen
 
         while not self.match('RBRACE'):
             if self.match('EOF'):
@@ -217,9 +219,12 @@ class Parser:
             val = self.expect('NUMBER')
             self.expect('SEMICOLON')
             defaults[key.value] = float(val.value)
+            if key.value not in explicit:
+                explicit.append(key.value)
 
         self.expect('RBRACE')
-        return {'type': 'Policy', **defaults, 'pos': {'line': tok.line, 'col': tok.col}}
+        return {'type': 'Policy', **defaults, 'explicit': explicit,
+                'pos': {'line': tok.line, 'col': tok.col}}
 
     # ── Statement dispatcher ──────────────────────────────────────────────────
 

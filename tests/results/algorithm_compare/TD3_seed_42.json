@@ -1,0 +1,40 @@
+{
+  "seed": 42,
+  "steps": [
+    500,
+    1000,
+    1500,
+    2000,
+    2500,
+    3000,
+    3500,
+    4000,
+    4500,
+    5000
+  ],
+  "rewards": [
+    -108086.351,
+    -86542.9,
+    -34871.374,
+    -15554.658,
+    -16677.568,
+    -9241.628,
+    -26146.534,
+    -28922.337,
+    -65087.149,
+    -20483.797
+  ],
+  "logAlpha_traj": [],
+  "alpha_traj": [],
+  "metrics": {
+    "speed": 1241.2,
+    "safety": 99.1,
+    "convenience": 19.9
+  },
+  "final_logAlpha": null,
+  "final_alpha": null,
+  "targetEntropy": null,
+  "algorithm": "TD3",
+  "trainingSteps": 5000,
+  "elapsed_s": 44.77
+}

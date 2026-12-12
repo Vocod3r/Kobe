@@ -5,8 +5,6 @@ This independently executes the compiled IR (jump-threaded) against the same
 scripted sensor scenario as the reference interpreter, producing traces for comparison.
 """
 
-from dataclasses import dataclass
-import numpy as np
 from reference_interpreter import Scenario, Trace, TraceEvent
 
 

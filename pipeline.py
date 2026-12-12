@@ -3,6 +3,7 @@ from lexer import tokenize
 from parser import Parser
 from semantic_analyzer import analyze, blocks_training
 from priorities import extract_priorities
+from explain import explain
 from compiler import compile
 from codegen import generate, slider_descriptions
 from gate2_validator import validate_gate_2
@@ -58,6 +59,7 @@ def run(source: str, trial_level: int = 2, target: str = 'rl', validate: bool = 
 
     ir = compile(ast, priorities)
     result['ir'] = ir
+    result['explanation'] = explain(ir, priorities)
 
     if target in ('rl', 'ev3', 'rpi'):
         result['code'] = generate(ir, priorities, hardware, algorithm)

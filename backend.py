@@ -259,12 +259,12 @@ class KobeEnv(gym.Env):
 
 
 class Actor(nn.Module):
-    def __init__(self, obs_dim: int, hidden: int = 128):
+    def __init__(self, obs_dim: int, hidden: int = 128, action_dim: int = 1):
         super().__init__()
         self.net = nn.Sequential(
             nn.Linear(obs_dim, hidden), nn.ReLU(),
             nn.Linear(hidden, hidden), nn.ReLU(),
-            nn.Linear(hidden, 1), nn.Sigmoid(),
+            nn.Linear(hidden, action_dim), nn.Sigmoid(),
         )
 
     def forward(self, obs: torch.Tensor) -> torch.Tensor:
@@ -272,10 +272,11 @@ class Actor(nn.Module):
 
 
 class Critic(nn.Module):
-    def __init__(self, obs_dim: int, hidden: int = 128, dropout_p: float = 0.0):
+    def __init__(self, obs_dim: int, hidden: int = 128, dropout_p: float = 0.0,
+                 action_dim: int = 1):
         super().__init__()
         layers = [
-            nn.Linear(obs_dim + 1, hidden), nn.ReLU(),
+            nn.Linear(obs_dim + action_dim, hidden), nn.ReLU(),
         ]
         if dropout_p > 0.0:
             layers.append(nn.Dropout(p=dropout_p))
@@ -403,6 +404,38 @@ def _evaluate(env: KobeEnv, actor: Actor | None, episodes: int = 50) -> dict:
     }
 
 
+ARENA_EVAL_SEED = 2027   # fixed evaluation arenas, so runs are comparable
+
+
+def _evaluate_arena(env, actor, episodes: int = 20) -> dict:
+    """Evaluate on a fixed set of seeded arenas with the deterministic action.
+
+    Returns the mean of ArenaEnv.episode_metrics() over the episodes. The replay
+    shown in the simulator window is recorded separately (simulate.run_episode).
+    """
+    from simulate import policy_action
+    rng = np.random.default_rng(ARENA_EVAL_SEED)
+    per_ep = []
+    env.record = False
+    for ep in range(episodes):
+        obs, _ = env.reset(seed=ARENA_EVAL_SEED + ep)
+        done = False
+        while not done:
+            if actor is None:
+                action = rng.uniform(0.0, 1.0, size=env.action_space.shape).astype(np.float32)
+            else:
+                action = policy_action(actor, obs)
+            obs, _, term, trunc, _ = env.step(action)
+            done = term or trunc
+        per_ep.append(env.episode_metrics())
+    keys = [k for k in per_ep[0] if isinstance(per_ep[0][k], (int, float)) and not isinstance(per_ep[0][k], bool)]
+    metrics = {k: round(float(np.mean([m[k] for m in per_ep])), 3) for k in keys}
+    metrics['collisionFreeEpisodes'] = round(100.0 * np.mean([m['collisions'] == 0 for m in per_ep]), 1)
+    metrics['programFinishedEpisodes'] = round(100.0 * np.mean([m['programFinished'] for m in per_ep]), 1)
+    metrics['episodes'] = episodes
+    return metrics
+
+
 def train_policy(
     ir: list[dict],
     priorities: dict,
@@ -410,6 +443,11 @@ def train_policy(
     trial_level: int = 2,
     progress_callback: Callable[[dict], None] | None = None,
     seed: int | None = None,
+    world: str = 'legacy',
+    save_path: str | None = None,
+    replay_seed: int | None = None,
+    should_stop: Callable[[], bool] | None = None,
+    effective: dict | None = None,
 ) -> dict:
     """
     Train a policy in the simulator.
@@ -419,6 +457,22 @@ def train_policy(
     random / numpy / torch RNGs are seeded before the environment and the
     networks are created, exactly like CleanRL's seeding block.  The IDE path
     (train_ipc.py without a seed) is unchanged.
+
+    ``world`` selects the simulator: ``'legacy'`` (default) is the original
+    one-knob IR simulator that produced the published sweep results and is kept
+    byte-for-byte for reproducibility; ``'arena'`` is the 2D differential-drive
+    arena (``arena_env.ArenaEnv``) used by the IDE, where the policy steers a
+    simulated robot while the program runs on the verified IR executor.
+    ``save_path`` (optional) writes the trained actor to disk.
+    ``replay_seed`` (arena only) is the arena the returned replay is recorded on;
+    defaults to the first evaluation arena.
+    ``effective`` (arena only, optional) is a configs.from_priorities /
+    from_baseline effective config: its reward weights go to ArenaEnv and its
+    lr, gamma and entropy override the defaults below. Omitted, training is
+    exactly as before.
+    ``should_stop`` (optional) is polled every 100 steps; when it returns True
+    training ends early and the policy so far is evaluated (result has
+    ``stoppedEarly`` and the actual ``trainingSteps``).
     """
     alg = algorithm if algorithm in SLIDER_MAP else 'SAC'
     total_steps = TRIAL_STEPS.get(trial_level, 20_000)
@@ -431,18 +485,33 @@ def train_policy(
         torch.manual_seed(seed)
         torch.backends.cudnn.deterministic = True
 
-    env = KobeEnv(ir, priorities, alg)
+    if world == 'arena':
+        from arena_env import ArenaEnv
+        env = ArenaEnv(ir, priorities, alg,
+                       weights=effective['weights'] if effective else None)
+        if seed is not None:
+            env.reset(seed=seed)
+    else:
+        env = KobeEnv(ir, priorities, alg)
     obs_dim = env.observation_space.shape[0]
+    act_dim = int(env.action_space.shape[0])
+    evaluate = _evaluate_arena if world == 'arena' else _evaluate
 
     if alg == 'random':
-        metrics = _evaluate(env, None)
-        return {
+        metrics = evaluate(env, None)
+        out = {
             'success': True,
             'metrics': metrics,
             'trainingSteps': 0,
             'algorithm': alg,
             'priorities': priorities,
+            'world': world,
         }
+        if world == 'arena':
+            from simulate import run_episode
+            out['rollout'] = run_episode(ir, priorities, ARENA_EVAL_SEED if replay_seed is None else replay_seed,
+                                         None, alg, weights=env.weights)
+        return out
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
@@ -479,7 +548,8 @@ def train_policy(
         # value used by every Kobe sweep) reproduces the textbook SAC default
         # target entropy of -action_dim = -1; the range over curiosity in
         # [0, 1] is [-1.5, -0.5] per action dimension.
-        target_entropy = -float(env.action_space.shape[0]) * (1.5 - float(np.clip(curiosity, 0.0, 1.0)))
+        entropy_level = effective['entropy'] if effective else curiosity
+        target_entropy = -float(env.action_space.shape[0]) * (1.5 - float(np.clip(entropy_level, 0.0, 1.0)))
         # CleanRL autotune initialisation: log_alpha = 0  ->  alpha = exp(0) = 1.
         log_alpha = torch.zeros(1, requires_grad=True, device=device)
         alpha = log_alpha.exp()
@@ -498,35 +568,42 @@ def train_policy(
     else:
         # TD3 / DroQ keep the deterministic actor and the static slider alpha
         # exactly as before (NOT touched in this pass).
-        actor = Actor(obs_dim).to(device)
+        actor = Actor(obs_dim, action_dim=act_dim).to(device)
         log_alpha = None
         alpha_opt = None
         target_entropy = None
         alpha = smap['curiosity']['formula'](curiosity)
 
     if alg == 'DroQ':
-        critic = Critic(obs_dim, dropout_p=dropout_p).to(device)
-        target_critic = Critic(obs_dim, dropout_p=dropout_p).to(device)
+        critic = Critic(obs_dim, dropout_p=dropout_p, action_dim=act_dim).to(device)
+        target_critic = Critic(obs_dim, dropout_p=dropout_p, action_dim=act_dim).to(device)
         target_critic.load_state_dict(critic.state_dict())
         critic_opt = torch.optim.Adam(critic.parameters(), lr=3e-4)
     elif alg == 'TD3':
-        critic = Critic(obs_dim).to(device)
-        target_critic = Critic(obs_dim).to(device)
+        critic = Critic(obs_dim, action_dim=act_dim).to(device)
+        target_critic = Critic(obs_dim, action_dim=act_dim).to(device)
         target_critic.load_state_dict(critic.state_dict())
-        critic2 = Critic(obs_dim).to(device)
-        target_critic2 = Critic(obs_dim).to(device)
+        critic2 = Critic(obs_dim, action_dim=act_dim).to(device)
+        target_critic2 = Critic(obs_dim, action_dim=act_dim).to(device)
         target_critic2.load_state_dict(critic2.state_dict())
         critic_opt = torch.optim.Adam(list(critic.parameters()) + list(critic2.parameters()), lr=3e-4)
     else:
         # SAC keeps Kobe's existing SINGLE critic (no twin critics in this pass).
-        critic = Critic(obs_dim).to(device)
-        target_critic = Critic(obs_dim).to(device)
+        critic = Critic(obs_dim, action_dim=act_dim).to(device)
+        target_critic = Critic(obs_dim, action_dim=act_dim).to(device)
         target_critic.load_state_dict(critic.state_dict())
         critic_opt = torch.optim.Adam(critic.parameters(), lr=3e-4)
 
     actor_opt = torch.optim.Adam(actor.parameters(), lr=3e-4)
 
     gamma = 0.99
+    if effective:
+        # Baseline-interface hyperparameters (defaults equal the values above).
+        gamma = float(effective.get('gamma', gamma))
+        lr = float(effective.get('lr', 3e-4))
+        for opt in (actor_opt, critic_opt):
+            for g in opt.param_groups:
+                g['lr'] = lr
     batch_size = 64
     replay: list[tuple] = []
     obs, _ = env.reset()
@@ -537,7 +614,11 @@ def train_policy(
     # Kobe's much shorter runs (10% of the budget, capped at 1000).
     sac_learning_starts = min(1000, max(100, total_steps // 10)) if alg == 'SAC' else 0
 
+    steps_done = total_steps
     for step in range(1, total_steps + 1):
+        if should_stop is not None and step % 100 == 0 and should_stop():
+            steps_done = step - 1
+            break
         obs_t = torch.tensor(obs, dtype=torch.float32, device=device).unsqueeze(0)
 
         with torch.no_grad():
@@ -545,7 +626,7 @@ def train_policy(
                 # CleanRL SAC data collection: uniform-random actions before
                 # learning starts, then reparameterized policy samples.
                 if step <= sac_learning_starts:
-                    action = np.random.uniform(a_low, a_high, size=(1,)).astype(np.float32)
+                    action = np.random.uniform(a_low, a_high, size=(act_dim,)).astype(np.float32)
                 else:
                     action, _, _ = actor.get_action(obs_t)
                     action = action.cpu().numpy()[0]
@@ -554,10 +635,12 @@ def train_policy(
                 if alg == 'TD3':
                     action = np.clip(action + np.random.normal(0, alpha * 0.1, size=action.shape), 0.0, 1.0)
 
-        next_obs, reward, done, _, _ = env.step(action)
+        next_obs, reward, done, truncated, _ = env.step(action)
+        # Only true termination stops bootstrapping; a time-limit truncation
+        # (arena only — the legacy env never truncates) just starts a new episode.
         replay.append((obs.copy(), action.copy(), reward, next_obs.copy(), float(done)))
         episode_reward += reward
-        obs = next_obs if not done else env.reset()[0]
+        obs = next_obs if not (done or truncated) else env.reset()[0]
 
         if len(replay) >= batch_size and not (alg == 'SAC' and step <= sac_learning_starts):
             utd = 4 if alg == 'DroQ' else 1
@@ -662,14 +745,27 @@ def train_policy(
             progress_callback(msg)
             episode_reward = 0.0
 
-    metrics = _evaluate(env, actor)
+    actor.eval()
+    metrics = evaluate(env, actor)
     result = {
         'success': True,
         'metrics': metrics,
-        'trainingSteps': total_steps,
+        'trainingSteps': steps_done,
+        'stoppedEarly': steps_done < total_steps,
         'algorithm': alg,
         'priorities': priorities,
+        'world': world,
     }
+    if world == 'arena':
+        from simulate import run_episode
+        result['rollout'] = run_episode(ir, priorities, ARENA_EVAL_SEED if replay_seed is None else replay_seed,
+                                        actor, alg, weights=env.weights)
+    if save_path:
+        torch.save({'actor': actor.state_dict(), 'algorithm': alg, 'world': world,
+                    'obs_dim': obs_dim, 'act_dim': act_dim, 'priorities': priorities,
+                    'weights': getattr(env, 'weights', None), 'effective': effective},
+                   save_path)
+        result['policyPath'] = save_path
     if alg == 'SAC':
         with torch.no_grad():
             result['logAlpha'] = float(log_alpha.detach().cpu())

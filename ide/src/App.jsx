@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BlockEditor from './BlockEditor';
+import Inspector from './Inspector';
 
-const TAB_KEYS = ['diagnostics', 'ir', 'generated'];
+const TAB_KEYS = ['explanation', 'diagnostics', 'ir', 'generated'];
 const POLICY_KEYS = ['curiosity', 'safety', 'comfort', 'efficiency'];
 
 function App() {
   const [source, setSource] = useState('');
   const [compileResult, setCompileResult] = useState(null);
-  const [activeTab, setActiveTab] = useState('diagnostics');
+  const [activeTab, setActiveTab] = useState('explanation');
   const [generatedFile, setGeneratedFile] = useState('train');
-  const [training, setTraining] = useState(false);
-  const [trainProgress, setTrainProgress] = useState(null);
-  const [metrics, setMetrics] = useState(null);
+  const [simOpened, setSimOpened] = useState(false);
   const [error, setError] = useState(null);
   const debounceRef = useRef(null);
 
@@ -35,30 +34,21 @@ function App() {
     return () => clearTimeout(debounceRef.current);
   }, [source, compile]);
 
-  const handleTrain = async () => {
+  // Hand the compiled program to the simulator window (opens it, or brings it
+  // forward with the new program if it is already open).
+  const openSimulator = async () => {
     if (!compileResult || compileResult.blocked || !compileResult.ir) return;
-    setTraining(true);
-    setTrainProgress(null);
-    setMetrics(null);
-    setError(null);
-
-    const unsub = window.kobe.onTrainProgress((msg) => {
-      if (msg.type === 'progress') setTrainProgress(msg);
-    });
-
     try {
-      const result = await window.kobe.train({
+      setError(null);
+      await window.kobe.openSimulator({
         ir: compileResult.ir,
         priorities: compileResult.priorities,
         algorithm: compileResult.algorithm || 'SAC',
-        trialLevel: 2,
+        hardware: compileResult.hardware || null,
       });
-      if (result.metrics) setMetrics(result.metrics);
+      setSimOpened(true);
     } catch (err) {
       setError(err.message);
-    } finally {
-      unsub();
-      setTraining(false);
     }
   };
 
@@ -68,10 +58,6 @@ function App() {
   const priorities = compileResult?.priorities;
   const algorithm = compileResult?.algorithm || 'SAC';
 
-  const progressPct = trainProgress
-    ? (trainProgress.step / trainProgress.total) * 100
-    : 0;
-
   return (
     <div className="app">
       <header className="toolbar">
@@ -79,11 +65,11 @@ function App() {
         <span className="chip">{algorithm}</span>
         <span className="chip">{compileResult?.hardware?.target || 'EV3'}</span>
         <div className="spacer" />
-        <button className="secondary" onClick={() => compile(source)} disabled={training}>
+        <button className="secondary" onClick={() => compile(source)}>
           Recompile
         </button>
-        <button onClick={handleTrain} disabled={training || blocked || !compileResult?.ir}>
-          {training ? 'Training…' : 'Train Robot'}
+        <button onClick={openSimulator} disabled={blocked || !compileResult?.ir}>
+          Run in Simulator
         </button>
       </header>
 
@@ -95,66 +81,31 @@ function App() {
           </div>
 
           <div className="sim-panel">
-            <div className="pane-header">Simulation</div>
+            <div className="pane-header">Robot goals</div>
             <div className="sim-body">
               {error && <p className="sim-error">{error}</p>}
-
-              {!error && training && (
-                <>
-                  <div className="sim-line">
-                    <span>Training {algorithm}…</span>
-                    {trainProgress && (
-                      <span>
-                        Step {trainProgress.step.toLocaleString()} /{' '}
-                        {trainProgress.total.toLocaleString()}
-                      </span>
-                    )}
+              <div className="sim-idle">
+                <p className="empty">
+                  {blocked
+                    ? 'Fix the warnings, then press Run in Simulator.'
+                    : compileResult?.ir
+                      ? simOpened
+                        ? 'Changed something? Press Run in Simulator again to send it to the simulator window.'
+                        : 'Press Run in Simulator to try your program in a new window.'
+                      : 'Build a program to begin.'}
+                </p>
+                {priorities && (
+                  <div className="priority-readout">
+                    {POLICY_KEYS.map((k) => (
+                      <div key={k} className="priority-row">
+                        <span>{k}</span>
+                        <span>{Number(priorities[k] ?? 0).toFixed(2)}</span>
+                      </div>
+                    ))}
+                    <span className="hint-text">Set these in the policy block.</span>
                   </div>
-                  <div className="progress-bar">
-                    <div className="fill" style={{ width: `${progressPct}%` }} />
-                  </div>
-                </>
-              )}
-
-              {!error && !training && metrics && (
-                <div className="metrics">
-                  <div className="metric">
-                    <div className="value">{metrics.speed}%</div>
-                    <div className="label">Speed</div>
-                  </div>
-                  <div className="metric">
-                    <div className="value">{metrics.safety}%</div>
-                    <div className="label">Safety</div>
-                  </div>
-                  <div className="metric">
-                    <div className="value">{metrics.convenience}%</div>
-                    <div className="label">Comfort</div>
-                  </div>
-                </div>
-              )}
-
-              {!error && !training && !metrics && (
-                <div className="sim-idle">
-                  <p className="empty">
-                    {blocked
-                      ? 'Fix warnings, then press Train Robot.'
-                      : compileResult?.ir
-                        ? 'Press Train Robot to run the simulator.'
-                        : 'Build a program to begin.'}
-                  </p>
-                  {priorities && (
-                    <div className="priority-readout">
-                      {POLICY_KEYS.map((k) => (
-                        <div key={k} className="priority-row">
-                          <span>{k}</span>
-                          <span>{Number(priorities[k] ?? 0).toFixed(2)}</span>
-                        </div>
-                      ))}
-                      <span className="hint-text">Set these in the policy block.</span>
-                    </div>
-                  )}
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         </section>
@@ -174,6 +125,10 @@ function App() {
           </div>
 
           <div className="tab-panel">
+            {activeTab === 'explanation' && (
+              <Inspector explanation={compileResult?.explanation} />
+            )}
+
             {activeTab === 'diagnostics' && (
               diagnostics.length === 0 ? (
                 <p className="empty">No diagnostics — program looks good.</p>
@@ -224,11 +179,10 @@ function App() {
 
       <footer className="status-bar">
         {error && <span style={{ color: 'var(--error)' }}>{error}</span>}
-        {!error && blocked && <span className="blocked">Training blocked — fix warnings first</span>}
-        {!error && !blocked && compileResult?.ir && !training && (
-          <span className="ready">Ready to train</span>
+        {!error && blocked && <span className="blocked">Fix the warnings before running</span>}
+        {!error && !blocked && compileResult?.ir && (
+          <span className="ready">Ready to run</span>
         )}
-        {!error && training && <span>Running simulator…</span>}
       </footer>
     </div>
   );

@@ -1,0 +1,73 @@
+{
+  "priority": "safety",
+  "metric": "nearSpeedCmS",
+  "expected": "lower",
+  "seedsCorrect": 2,
+  "seeds": 2,
+  "perSeed": [
+    {
+      "seed": 3,
+      "low": 14.009,
+      "high": 11.244,
+      "correctDirection": true
+    },
+    {
+      "seed": 4,
+      "low": 12.322,
+      "high": 7.665,
+      "correctDirection": true
+    }
+  ],
+  "trialLevel": 2,
+  "program": "algorithm SAC\nhardware {\n    target: EV3\n    motors: [A, B]\n    sensors: [dist@1, touch@2]\n}\nloop (25) {\n    observe(dist) {\n        dist < 15 cm then { turn right; } else { walk forward normally; }\n    }\n}\n",
+  "runs": [
+    {
+      "seed": 3,
+      "value": 0.1,
+      "meanSpeedCmS": 13.332,
+      "collisions": 0.5,
+      "nearMissFraction": 0.131,
+      "nearSpeedCmS": 14.009,
+      "risk": 3.884,
+      "jerk": 0.001,
+      "cellsVisited": 29.1,
+      "seconds": 81.7
+    },
+    {
+      "seed": 3,
+      "value": 0.9,
+      "meanSpeedCmS": 12.777,
+      "collisions": 0.15,
+      "nearMissFraction": 0.062,
+      "nearSpeedCmS": 11.244,
+      "risk": 0.901,
+      "jerk": 0.002,
+      "cellsVisited": 32.15,
+      "seconds": 84.1
+    },
+    {
+      "seed": 4,
+      "value": 0.1,
+      "meanSpeedCmS": 13.055,
+      "collisions": 1.3,
+      "nearMissFraction": 0.076,
+      "nearSpeedCmS": 12.322,
+      "risk": 4.084,
+      "jerk": 0.001,
+      "cellsVisited": 37.2,
+      "seconds": 82.5
+    },
+    {
+      "seed": 4,
+      "value": 0.9,
+      "meanSpeedCmS": 8.849,
+      "collisions": 3.05,
+      "nearMissFraction": 0.155,
+      "nearSpeedCmS": 7.665,
+      "risk": 2.361,
+      "jerk": 0.025,
+      "cellsVisited": 26.15,
+      "seconds": 82.1
+    }
+  ]
+}

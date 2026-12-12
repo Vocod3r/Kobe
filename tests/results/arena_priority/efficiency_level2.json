@@ -1,0 +1,103 @@
+{
+  "priority": "efficiency",
+  "metric": "meanSpeedCmS",
+  "expected": "higher",
+  "seedsCorrect": 3,
+  "seeds": 3,
+  "perSeed": [
+    {
+      "seed": 1,
+      "low": 10.292,
+      "high": 13.387,
+      "correctDirection": true
+    },
+    {
+      "seed": 2,
+      "low": 8.874,
+      "high": 13.648,
+      "correctDirection": true
+    },
+    {
+      "seed": 3,
+      "low": 11.284,
+      "high": 12.997,
+      "correctDirection": true
+    }
+  ],
+  "trialLevel": 2,
+  "program": "algorithm SAC\nhardware {\n    target: EV3\n    motors: [A, B]\n    sensors: [dist@1, touch@2]\n}\nloop (25) {\n    observe(dist) {\n        dist < 15 cm then { turn right; } else { walk forward normally; }\n    }\n}\n",
+  "runs": [
+    {
+      "seed": 1,
+      "value": 0.1,
+      "meanSpeedCmS": 10.292,
+      "collisions": 2.55,
+      "nearMissFraction": 0.132,
+      "nearSpeedCmS": 6.706,
+      "risk": 3.375,
+      "jerk": 0.009,
+      "cellsVisited": 32.35,
+      "seconds": 77.8
+    },
+    {
+      "seed": 1,
+      "value": 0.9,
+      "meanSpeedCmS": 13.387,
+      "collisions": 0.0,
+      "nearMissFraction": 0.204,
+      "nearSpeedCmS": 13.088,
+      "risk": 3.698,
+      "jerk": 0.001,
+      "cellsVisited": 18.75,
+      "seconds": 77.4
+    },
+    {
+      "seed": 2,
+      "value": 0.1,
+      "meanSpeedCmS": 8.874,
+      "collisions": 1.25,
+      "nearMissFraction": 0.258,
+      "nearSpeedCmS": 8.165,
+      "risk": 5.295,
+      "jerk": 0.007,
+      "cellsVisited": 26.85,
+      "seconds": 81.9
+    },
+    {
+      "seed": 2,
+      "value": 0.9,
+      "meanSpeedCmS": 13.648,
+      "collisions": 0.0,
+      "nearMissFraction": 0.201,
+      "nearSpeedCmS": 13.996,
+      "risk": 3.631,
+      "jerk": 0.002,
+      "cellsVisited": 17.3,
+      "seconds": 82.8
+    },
+    {
+      "seed": 3,
+      "value": 0.1,
+      "meanSpeedCmS": 11.284,
+      "collisions": 0.15,
+      "nearMissFraction": 0.148,
+      "nearSpeedCmS": 9.915,
+      "risk": 2.927,
+      "jerk": 0.007,
+      "cellsVisited": 27.75,
+      "seconds": 80.3
+    },
+    {
+      "seed": 3,
+      "value": 0.9,
+      "meanSpeedCmS": 12.997,
+      "collisions": 1.45,
+      "nearMissFraction": 0.165,
+      "nearSpeedCmS": 12.213,
+      "risk": 3.834,
+      "jerk": 0.01,
+      "cellsVisited": 36.9,
+      "seconds": 83.6
+    }
+  ]
+}
