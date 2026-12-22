@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import sys
+import tempfile
 import traceback
 
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parents[1]))
@@ -33,6 +35,21 @@ def main() -> int:
         def on_progress(msg: dict) -> None:
             emit(msg)
 
+        # The simulator window cancels training by creating this file; the
+        # trainer polls for it and evaluates whatever it has learned so far.
+        stop_file = req.get('stopFile')
+
+        def should_stop() -> bool:
+            return bool(stop_file) and os.path.exists(stop_file)
+
+        world = req.get('world', 'arena')
+        save_path = None
+        if world in ('arena', 'course'):
+            policy_dir = os.path.join(tempfile.gettempdir(), 'kobe-policies')
+            os.makedirs(policy_dir, exist_ok=True)
+            fd, save_path = tempfile.mkstemp(suffix='.pt', dir=policy_dir)
+            os.close(fd)
+
         result = train_policy(
             ir=ir,
             priorities=priorities,
@@ -40,6 +57,11 @@ def main() -> int:
             trial_level=trial_level,
             progress_callback=on_progress,
             seed=seed,
+            world=world,
+            save_path=save_path,
+            replay_seed=req.get('worldSeed'),
+            should_stop=should_stop,
+            effective=req.get('effective'),
         )
         emit({'type': 'done', **result})
         return 0

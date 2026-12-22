@@ -1,0 +1,121 @@
+{
+  "_note": "Single source for both interfaces' controls. Used by configs.py and the study window. 'maps' is the priority the control sets; null = a hyperparameter Kobe fixes.",
+  "kobe": [
+    {
+      "key": "safety",
+      "label": "Safety",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "maps": "safety",
+      "help": "How careful the robot is around obstacles. Higher values make it slow down and steer away when something is close ahead, and avoid bumping into things."
+    },
+    {
+      "key": "efficiency",
+      "label": "Efficiency",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "maps": "efficiency",
+      "help": "How much the robot values getting somewhere. Higher values make it drive faster during the walks and runs in your program."
+    },
+    {
+      "key": "comfort",
+      "label": "Comfort",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "maps": "comfort",
+      "help": "How smoothly the robot drives. Higher values make it avoid sudden changes in speed or direction."
+    },
+    {
+      "key": "curiosity",
+      "label": "Curiosity",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "maps": "curiosity",
+      "help": "How much the robot likes to explore. Higher values make it head for parts of the arena it has not been to yet."
+    }
+  ],
+  "baseline": [
+    {
+      "key": "w_speed",
+      "label": "Speed reward weight",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "help": "How much reward the agent gets per centimetre travelled. Higher values make the trained policy drive faster.",
+      "maps": "efficiency"
+    },
+    {
+      "key": "w_collision",
+      "label": "Collision and proximity penalty weight",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "help": "How much reward the agent loses for speed within 25 cm of an obstacle, for each collision, and for staying pressed against something. Higher values make the policy slow down and steer away near obstacles.",
+      "maps": "safety"
+    },
+    {
+      "key": "w_smooth",
+      "label": "Action-change penalty weight",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "help": "How much reward the agent loses for changing its speed or steering output from one step to the next. Higher values make the policy smoother.",
+      "maps": "comfort"
+    },
+    {
+      "key": "w_novelty",
+      "label": "Novelty bonus weight",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "help": "How much reward the agent gets for entering 10 cm grid cells it has rarely visited. Higher values make the policy cover more of the arena.",
+      "maps": "curiosity"
+    },
+    {
+      "key": "entropy",
+      "label": "Exploration (SAC entropy target)",
+      "min": 0.0,
+      "max": 1.0,
+      "step": 0.05,
+      "default": 0.5,
+      "help": "How random the agent's actions stay during training (0 = settle quickly on one behaviour, 1 = keep trying varied actions). Affects how the policy is found, not what it is rewarded for.",
+      "maps": "curiosity"
+    },
+    {
+      "key": "lr",
+      "label": "Learning rate",
+      "options": [
+        0.0001,
+        0.0003,
+        0.001
+      ],
+      "default": 0.0003,
+      "help": "How large each update to the neural networks is. Too high can make training unstable; too low makes it slow to improve.",
+      "maps": null
+    },
+    {
+      "key": "gamma",
+      "label": "Discount factor (γ)",
+      "options": [
+        0.9,
+        0.99,
+        0.999
+      ],
+      "default": 0.99,
+      "help": "How much the agent values future reward compared with immediate reward. Higher values make it plan further ahead.",
+      "maps": null
+    }
+  ]
+}

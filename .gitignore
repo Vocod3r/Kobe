@@ -14,3 +14,8 @@ tests/fuzz/results/*
 tests/results/sac_verify/*
 !tests/results/sac_verify/gate5_seed_*.json
 tests/results/*.png
+# Study mode: trained-robot cache (regenerate with study/pretrain.py) and
+# participant data (never commit participant data).
+study/cache/
+study/data/
+.venv/

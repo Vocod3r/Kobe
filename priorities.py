@@ -25,9 +25,19 @@ def _get_explicit(policy: dict | None) -> dict:
     if policy is None:
         return {}
     result = {}
+    written = policy.get('explicit')
     for key in ('curiosity', 'safety', 'comfort', 'efficiency'):
         val = policy.get(key)
-        if val is not None and val != DEFAULTS.get(key):
+        if val is None:
+            continue
+        if written is not None:
+            # The parser lists the keys the program sets: every one of them is
+            # the student's choice, including a value equal to its default.
+            if key in written:
+                result[key] = val
+        elif val != DEFAULTS.get(key):
+            # Policy dicts built without the parser's 'explicit' list (older
+            # callers) keep the previous rule.
             result[key] = val
     return result
 
@@ -40,7 +50,9 @@ def _get_implicit(body: list) -> dict:
         return DEFAULTS.copy()
 
     # Normalize to [0, 1]
-    return {k: round(v / total, 3) for k, v in scores.items()}
+    # Scores can be negative (e.g. 'quickly' lowers comfort), so the shares can
+    # fall outside 0..1; clamp them to the range a priority value may take.
+    return {k: round(min(max(v / total, 0.0), 1.0), 3) for k, v in scores.items()}
 
 def _score_statements(stmts: list, scores: dict):
     for stmt in stmts:

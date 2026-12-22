@@ -38,7 +38,7 @@ class SemanticAnalyzer:
         if node.get('hardware') and node['hardware'].get('sensors'):
             declared_sensors = {s['type'] for s in node['hardware']['sensors']}
 
-        if node['policy']:
+        if has_policy:
             self._check_policy(node['policy'])
 
         for stmt in node['body']:
@@ -66,17 +66,12 @@ class SemanticAnalyzer:
     # --- Policy ---
 
     def _check_policy(self, node: dict):
-        seen = set()
         valid_keys = {'curiosity', 'safety', 'comfort', 'efficiency'}
 
         for key in valid_keys:
             val = node.get(key)
-            if val is not None:
-                if val < 0.0 or val > 1.0:
-                    self.error(f"'{key}' must be between 0.0 and 1.0.", node['pos'])
-                if key in seen:
-                    self.warning(f"You set '{key}' twice. Only the last value is used.", node['pos'])
-                seen.add(key)
+            if val is not None and (val < 0.0 or val > 1.0):
+                self.error(f"'{key}' must be between 0.0 and 1.0.", node['pos'])
 
         all_zero = all(node.get(k, 0) == 0.0 for k in valid_keys)
         if all_zero:
@@ -91,7 +86,7 @@ class SemanticAnalyzer:
 
         t = node['type']
 
-        if t in ('Walk', 'Run'):     self._check_movement(node)
+        if t in ('Walk', 'Run'):     pass   # speed-conflict checks run at program level
         elif t == 'Stop':            pass   # always valid
         elif t == 'Turn':            pass   # always valid
         elif t == 'Wait':            self._check_wait(node)
@@ -110,15 +105,6 @@ class SemanticAnalyzer:
                 terminated = True
 
     # --- Individual statement checks ---
-
-    def _check_movement(self, node: dict):
-        if node['type'] == 'Run':
-            speed = node.get('speed', 'normally')
-            # check for conflicting speed signals — handled at program level
-            # nothing to check per-node here
-
-        # 'run quickly' + 'walk slowly' conflict checked in program scan
-        pass
 
     def _check_wait(self, node: dict):
         if node['duration'] < 0:

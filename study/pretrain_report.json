@@ -1,0 +1,123 @@
+{
+ "monotonicity": {
+  "practice: safety -> nearSpeedCmS": "14/20",
+  "practice: safety -> collisions": "4/20",
+  "practice: efficiency -> meanSpeedCmS": "18/20",
+  "A: safety -> nearSpeedCmS": "11/20",
+  "A: safety -> collisions": "13/20",
+  "A: efficiency -> meanSpeedCmS": "15/20",
+  "B: safety -> nearSpeedCmS": "11/20",
+  "B: safety -> collisions": "12/20",
+  "B: efficiency -> meanSpeedCmS": "15/20"
+ },
+ "items": [
+  {
+   "set": "A",
+   "item": "predict1",
+   "actual": "b",
+   "implied": "b",
+   "a": 13.197,
+   "b": 8.671,
+   "status": "ok"
+  },
+  {
+   "set": "A",
+   "item": "predict2",
+   "actual": "a",
+   "implied": "a",
+   "a": 13.134,
+   "b": 10.931,
+   "status": "ok"
+  },
+  {
+   "set": "A",
+   "item": "predict3",
+   "actual": "a",
+   "implied": "a",
+   "a": 1.0,
+   "b": 0.05,
+   "status": "ok"
+  },
+  {
+   "set": "A",
+   "item": "predict4",
+   "actual": "a",
+   "implied": "a",
+   "a": 10.25,
+   "b": 13.197,
+   "status": "ok"
+  },
+  {
+   "set": "A",
+   "item": "transfer_a",
+   "actual": "b",
+   "implied": "b",
+   "a": 1.15,
+   "b": 0.05,
+   "status": "ok"
+  },
+  {
+   "set": "A",
+   "item": "transfer_b",
+   "actual": "a",
+   "implied": "a",
+   "a": 13.484,
+   "b": 9.398,
+   "status": "ok"
+  },
+  {
+   "set": "B",
+   "item": "predict1",
+   "actual": "b",
+   "implied": "b",
+   "a": 13.263,
+   "b": 8.641,
+   "status": "ok"
+  },
+  {
+   "set": "B",
+   "item": "predict2",
+   "actual": "a",
+   "implied": "a",
+   "a": 12.402,
+   "b": 10.396,
+   "status": "ok"
+  },
+  {
+   "set": "B",
+   "item": "predict3",
+   "actual": "a",
+   "implied": "a",
+   "a": 2.15,
+   "b": 0.55,
+   "status": "ok"
+  },
+  {
+   "set": "B",
+   "item": "predict4",
+   "actual": "a",
+   "implied": "a",
+   "a": 9.174,
+   "b": 13.263,
+   "status": "ok"
+  },
+  {
+   "set": "B",
+   "item": "transfer_a",
+   "actual": "b",
+   "implied": "b",
+   "a": 2.4,
+   "b": 0.95,
+   "status": "ok"
+  },
+  {
+   "set": "B",
+   "item": "transfer_b",
+   "actual": "a",
+   "implied": "a",
+   "a": 13.707,
+   "b": 8.552,
+   "status": "ok"
+  }
+ ]
+}

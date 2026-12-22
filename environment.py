@@ -12,6 +12,7 @@ import gymnasium as gym
 from gymnasium import spaces
 from typing import Any, Callable, Optional
 
+from torchrl.data import Bounded, Composite, Unbounded
 
 class IREnvironmentGenerator:
     """Converts Kobe IR into a Gymnasium environment specification."""

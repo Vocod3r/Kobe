@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron .\"",
     "build": "vite build",
-    "start": "electron ."
+    "start": "electron .",
+    "study": "concurrently -k \"vite\" \"wait-on http://localhost:5173 && electron . --study\"",
+    "study:start": "electron . --study"
   },
   "dependencies": {
     "blockly": "^11.2.0",

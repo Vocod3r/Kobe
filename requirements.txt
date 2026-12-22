@@ -3,3 +3,16 @@ flask-cors>=4.0
 gymnasium>=0.29
 numpy>=1.24
 torch>=2.0
+
+# Only needed to RUN the generated train.py / environment.py on real hardware.
+# The in-IDE simulator (backend.py) uses plain torch and does not import these.
+# torchrl, tensordict and torch versions are coupled — after `pip install`,
+# pin the exact resolved versions here (`pip freeze | grep -Ei 'torch|tensordict'`).
+tensordict>=0.6
+torchrl>=0.6
+
+# Only needed to run the tests/*.py sweep/comparison scripts (sac_verify.py,
+# sac_slider_sweep.py, sac_compare.py, algorithm_compare.py) — not imported
+# by the IDE, the compiler, or backend.py itself.
+scipy>=1.11
+matplotlib>=3.7
