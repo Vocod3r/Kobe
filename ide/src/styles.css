@@ -1059,3 +1059,33 @@ button.wide {
 .study-stale .sim-results {
   opacity: 0.45;
 }
+
+/* ── Editor toolbar: examples, open, save ─────────────────────────────────── */
+
+.editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.editor-actions select,
+.editor-actions button.small {
+  font-size: 0.78rem;
+  padding: 3px 8px;
+}
+
+.editor-error {
+  margin: 0;
+  padding: 6px 12px;
+  font-size: 0.8rem;
+  color: #f85149;
+}

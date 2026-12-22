@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import * as Blockly from 'blockly/core';
 import * as En from 'blockly/msg/en';
 import { registerKobeBlocks, TOOLBOX, DEFAULT_WORKSPACE_XML } from './blockly/blocks';
@@ -22,9 +22,30 @@ const KOBE_THEME = Blockly.Theme.defineTheme('kobeDark', {
   },
 });
 
-export default function BlockEditor({ onSourceChange }) {
+const BlockEditor = forwardRef(function BlockEditor({ onSourceChange }, ref) {
   const hostRef = useRef(null);
   const workspaceRef = useRef(null);
+
+  // Lets the toolbar load an example or a saved file, and save the blocks.
+  useImperativeHandle(ref, () => ({
+    loadXml(text) {
+      const workspace = workspaceRef.current;
+      const dom = Blockly.utils.xml.textToDom(text);   // throws on bad XML
+      Blockly.Events.setGroup(true);
+      try {
+        workspace.clear();
+        Blockly.Xml.domToWorkspace(dom, workspace);
+      } finally {
+        Blockly.Events.setGroup(false);
+      }
+      // show the program from its top-left corner, like the starter program
+      const box = workspace.getBlocksBoundingBox();
+      workspace.scroll(-box.left * workspace.scale + 20, -box.top * workspace.scale + 20);
+    },
+    getXml() {
+      return Blockly.Xml.domToPrettyText(Blockly.Xml.workspaceToDom(workspaceRef.current));
+    },
+  }), []);
 
   useEffect(() => {
     const workspace = Blockly.inject(hostRef.current, {
@@ -75,4 +96,6 @@ export default function BlockEditor({ onSourceChange }) {
   }, []);
 
   return <div ref={hostRef} className="blockly-host" />;
-}
+});
+
+export default BlockEditor;

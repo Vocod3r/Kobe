@@ -1,12 +1,46 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import BlockEditor from './BlockEditor';
 import Inspector from './Inspector';
+import { DEFAULT_WORKSPACE_XML } from './blockly/blocks';
+import obstacleCourseXml from './blockly/examples/obstacle_course.xml?raw';
+
+const EXAMPLES = [
+  { key: 'starter', label: 'Starter program', xml: DEFAULT_WORKSPACE_XML },
+  { key: 'obstacle', label: 'Obstacle course', xml: obstacleCourseXml },
+];
 
 const TAB_KEYS = ['explanation', 'diagnostics', 'ir', 'generated'];
 const POLICY_KEYS = ['curiosity', 'safety', 'comfort', 'efficiency'];
 
 function App() {
   const [source, setSource] = useState('');
+  const [fileError, setFileError] = useState(null);
+  const editorRef = useRef(null);
+  const fileInputRef = useRef(null);
+
+  const loadBlocks = (xml) => {
+    try {
+      editorRef.current.loadXml(xml);
+      setFileError(null);
+    } catch (e) {
+      setFileError(`Couldn't open that file: ${e.message}`);
+    }
+  };
+
+  const openFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) loadBlocks(await file.text());
+  };
+
+  const saveFile = () => {
+    const blob = new Blob([editorRef.current.getXml()], { type: 'application/xml' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'my-program.kobe.xml';
+    a.click();
+    URL.revokeObjectURL(a.href);
+  };
   const [compileResult, setCompileResult] = useState(null);
   const [activeTab, setActiveTab] = useState('explanation');
   const [generatedFile, setGeneratedFile] = useState('train');
@@ -75,9 +109,28 @@ function App() {
 
       <div className="main">
         <section className="editor-pane">
-          <div className="pane-header">Kobe Program</div>
+          <div className="pane-header editor-header">
+            <span>Kobe Program</span>
+            <div className="editor-actions">
+              <select
+                aria-label="Load an example"
+                value=""
+                onChange={(e) => {
+                  const ex = EXAMPLES.find((x) => x.key === e.target.value);
+                  if (ex) loadBlocks(ex.xml);
+                }}
+              >
+                <option value="" disabled>Examples…</option>
+                {EXAMPLES.map((ex) => <option key={ex.key} value={ex.key}>{ex.label}</option>)}
+              </select>
+              <button className="secondary small" onClick={() => fileInputRef.current?.click()}>Open…</button>
+              <button className="secondary small" onClick={saveFile}>Save…</button>
+              <input ref={fileInputRef} type="file" accept=".xml" hidden onChange={openFile} />
+            </div>
+          </div>
+          {fileError && <p className="editor-error">{fileError}</p>}
           <div className="editor-wrap">
-            <BlockEditor onSourceChange={setSource} />
+            <BlockEditor ref={editorRef} onSourceChange={setSource} />
           </div>
 
           <div className="sim-panel">
