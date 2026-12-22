@@ -69,6 +69,7 @@ class World:
     uv_lamp: tuple[float, float] = (150.0, 120.0)
     sound_source: tuple[float, float] = (180.0, 30.0)
     start: tuple[float, float, float] = (25.0, 75.0, 0.0)   # x, y, heading (rad)
+    finish: Patch | None = None      # obstacle course only: reaching it completes the course
 
     def to_dict(self) -> dict:
         return {
@@ -77,6 +78,7 @@ class World:
             'patches': [p.to_dict() for p in self.patches],
             'uvLamp': list(self.uv_lamp), 'soundSource': list(self.sound_source),
             'start': list(self.start), 'robotRadius': ROBOT_RADIUS,
+            'finish': self.finish.to_dict() if self.finish else None,
         }
 
 
@@ -111,6 +113,39 @@ def random_world(rng: np.random.Generator, n_obstacles: tuple[int, int] = (2, 4)
     w.sound_source = (float(rng.uniform(40, w.width - 20)), float(rng.uniform(20, w.height - 20)))
     jitter = rng.uniform(-0.3, 0.3)
     w.start = (sx, sy + float(rng.uniform(-15, 15)), float(jitter))
+    return w
+
+
+COURSE_FINISH_X = 170.0     # the finish strip covers x >= this, full height
+COURSE_GAP_CM = 24.0        # obstacles keep at least this far apart (robot is 14 cm wide)
+
+
+def course_world(rng: np.random.Generator, n_obstacles: tuple[int, int] = (3, 5)) -> World:
+    """An obstacle course: start on the left facing right, a yellow finish strip
+    along the right wall, and 3-5 boxes in between, spaced so a gap always lets
+    the robot through. The finish strip is a floor patch, so a program can detect
+    it with `colour is yellow`. Separate from random_world so the free arenas
+    (and everything trained or validated on them) are unchanged."""
+    w = World()
+    w.start = (20.0, float(rng.uniform(40, 110)), float(rng.uniform(-0.15, 0.15)))
+    w.finish = Patch(COURSE_FINISH_X, 0.0, w.width, w.height, colour='yellow')
+    sx, sy, _ = w.start
+    target = int(rng.integers(n_obstacles[0], n_obstacles[1] + 1))
+    tries = 0
+    while len(w.obstacles) < target and tries < 400:
+        tries += 1
+        bw, bh = rng.uniform(12, 28), rng.uniform(15, 40)
+        x0 = rng.uniform(50, COURSE_FINISH_X - 15 - bw)
+        y0 = rng.uniform(8, w.height - 8 - bh)
+        r = Rect(x0, y0, x0 + bw, y0 + bh)
+        if _rect_circle_overlap(r, sx, sy, 30):
+            continue
+        if any(_rects_overlap(r, o, margin=COURSE_GAP_CM) for o in w.obstacles):
+            continue
+        w.obstacles.append(r)
+    w.patches = [w.finish]
+    w.uv_lamp = (float(rng.uniform(60, 150)), float(rng.uniform(20, w.height - 20)))
+    w.sound_source = (float(rng.uniform(60, 150)), float(rng.uniform(20, w.height - 20)))
     return w
 
 

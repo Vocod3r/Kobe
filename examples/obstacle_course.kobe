@@ -1,0 +1,54 @@
+// Obstacle course: drive east to the yellow finish zone, going around obstacles.
+//  - bumped into something: back up, shift left, face east again
+//  - something close ahead: look left; if that side is open sidestep left,
+//    otherwise sidestep right; then face east again
+//  - drifted off heading (gyro): turn back toward east
+algorithm SAC
+hardware {
+    target: EV3
+    motors: [A, B]
+    sensors: [dist@2, touch@3, gyro@4, colour@5]
+}
+policy {
+    safety = 0.7;
+    efficiency = 0.6;
+    comfort = 0.5;
+    curiosity = 0.2;
+}
+observe(colour) {
+    colour is yellow then { stop; }
+}
+loop until (colour is yellow) {
+    observe(dist, touch, gyro, colour) {
+        touch pressed then {
+            walk backward normally;
+            turn left;
+            walk forward quickly;
+            turn right;
+        } else {
+            if dist < 25 cm then {
+                turn left;
+                observe(dist) {
+                    dist < 55 cm then {
+                        turn right;
+                        turn right;
+                        walk forward quickly;
+                        walk forward quickly;
+                        turn left;
+                    } else {
+                        walk forward quickly;
+                        walk forward quickly;
+                        turn right;
+                    }
+                }
+            } else {
+                if gyro tilt > 30 deg then {
+                    turn right;
+                } else {
+                    walk forward quickly;
+                }
+            }
+        }
+    }
+}
+stop;

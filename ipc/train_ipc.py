@@ -44,7 +44,7 @@ def main() -> int:
 
         world = req.get('world', 'arena')
         save_path = None
-        if world == 'arena':
+        if world in ('arena', 'course'):
             policy_dir = os.path.join(tempfile.gettempdir(), 'kobe-policies')
             os.makedirs(policy_dir, exist_ok=True)
             fd, save_path = tempfile.mkstemp(suffix='.pt', dir=policy_dir)

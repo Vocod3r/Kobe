@@ -21,6 +21,13 @@ from inspector import IRInspector
 from equivalence import check_equivalence
 
 
+# Programs whose loops never end in the fixed test scenario (e.g. `loop until
+# (colour is yellow)` when the scenario never shows yellow) would otherwise run
+# forever here. Both executors stop at this many steps; the traces are then
+# compared up to that point and the report says the check was capped.
+GATE2_MAX_STEPS = 5000
+
+
 def validate_gate_2(ir: list[dict], priorities: dict, ast: dict | None = None,
                      num_steps: int = 20) -> dict:
     """
@@ -61,9 +68,11 @@ def validate_gate_2(ir: list[dict], priorities: dict, ast: dict | None = None,
     # This is the actual semantic-equivalence proof Gate 2 exists for.
     if ast is not None:
         try:
-            equiv = check_equivalence(ast, ir, scenario=scenario)
+            equiv = check_equivalence(ast, ir, scenario=scenario, max_steps=GATE2_MAX_STEPS)
             results['checks']['trace_equivalence'] = equiv['passed']
             results['checks']['trace_equivalence_detail'] = equiv['message']
+            if equiv['ref_hit_cap'] or equiv['ir_hit_cap']:
+                results['checks']['trace_equivalence_capped'] = GATE2_MAX_STEPS
             if not equiv['passed']:
                 results['errors'].append(f"Trace equivalence failed: {equiv['message']}")
         except Exception as e:
@@ -114,7 +123,7 @@ def validate_gate_2(ir: list[dict], priorities: dict, ast: dict | None = None,
     # ── Check 4: IR trace executor correctness ──
     try:
         from ir_trace_executor import IRTraceExecutor
-        ir_executor = IRTraceExecutor(ir, scenario)
+        ir_executor = IRTraceExecutor(ir, scenario, max_steps=GATE2_MAX_STEPS)
         ir_trace = ir_executor.execute()
         ir_events = ir_trace.observable_events()
         

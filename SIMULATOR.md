@@ -101,6 +101,39 @@ The policy also sees a closeness value derived from the declared distance
 sensor (0 beyond 50 cm, 1 at contact), because distance/255 barely changes
 across the 15–25 cm band where the safety reward acts.
 
+## Obstacle course
+
+The simulator window has a **World** switch: *Free arena* (the random arenas
+above) or *Obstacle course*. A course is 200 × 150 cm with the robot starting
+on the left, 3–5 boxes in the middle and a yellow finish zone from x = 170 cm
+to the right wall. Neighbouring boxes always leave a gap of at least 24 cm
+(the robot is 14 cm wide).
+
+- The run counts as completed the moment the robot's centre or its colour
+  sensor (6 cm ahead of the centre) is over the finish zone, so a program that
+  stops on `colour is yellow` finishes. The episode then ends.
+- Courses run for up to 45 s.
+- When the replay reaches that moment the window shows a **Course completed!**
+  notification with the time. The results table gets a *Course* row, and after
+  training the summary gives the share of the 20 test courses completed.
+- *New course* moves to the next layout. Training with the course selected
+  trains on courses (`world: 'course'` in `train_ipc.py`); `simulate_ipc.py`
+  takes `course: true`.
+
+`examples/obstacle_course.kobe` is a program that does it. As written it
+completes 37 of 50 test layouts (seeds 1000–1049), including the first course
+the window shows. When something is close ahead it looks left and sidesteps to
+whichever side is open; after a bump it backs up and shifts left; and the gyro
+keeps it pointed east. The layouts it fails are mostly ones where a sidestep
+lands it in front of the next box. A *Quick* training run on courses
+completed 25% of the test courses, because the robot learns to slow down and
+runs out of time, so the program as written is the better demo.
+
+Note that `loop until (colour is yellow)` never ends in Gate 2's fixed test
+scenario, which shows no yellow. Gate 2 now stops both executors at 5,000 steps
+and compares the traces up to that point. The report marks this with
+`trace_equivalence_capped`.
+
 ## Inspector
 
 `explain.py` turns a compiled program into the plain-language explanation shown

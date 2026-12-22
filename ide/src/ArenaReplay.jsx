@@ -121,6 +121,7 @@ export default function ArenaReplay({ rollout, ghost = null, onFrame, showStatus
       )}
       <div className="replay-legend">
         <span><i style={{ background: '#4a4f57' }} />obstacle</span>
+        {rollout.world?.finish && <span><i style={{ background: '#f2d14c' }} />finish</span>}
         <span><i className="ring" style={{ borderColor: '#8e44ad' }} />UV lamp</span>
         <span><i className="ring" style={{ borderColor: '#d35400' }} />sound source</span>
         <span><i style={{ background: '#e5534b' }} />collision</span>
@@ -161,6 +162,8 @@ export function draw(canvas, rollout, frameIdx, ghost = null) {
     ctx.fillRect(p.x0, p.y0, p.x1 - p.x0, p.y1 - p.y0);
     ctx.globalAlpha = 1;
   }
+
+  if (world.finish) finishZone(ctx, world.finish, dpr * scale, cssH * dpr);
 
   marker(ctx, world.uvLamp, '#8e44ad');
   marker(ctx, world.soundSource, '#d35400');
@@ -231,6 +234,30 @@ function path(ctx, frames) {
     if (i === 0) ctx.moveTo(fr.x, fr.y);
     else ctx.lineTo(fr.x, fr.y);
   });
+}
+
+// The course's finish zone: a chequered strip on its left edge and an upright
+// FINISH label (text is drawn with the y-flip undone so it isn't mirrored).
+function finishZone(ctx, z, k, hPx) {
+  const sq = 5;
+  for (let y = z.y0, row = 0; y < z.y1; y += sq, row += 1) {
+    for (let col = 0; col < 2; col += 1) {
+      ctx.fillStyle = (row + col) % 2 ? '#2c3038' : '#ffffff';
+      ctx.fillRect(z.x0 + col * sq, y, sq, Math.min(sq, z.y1 - y));
+    }
+  }
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const cx = ((z.x0 + sq * 2 + z.x1) / 2) * k;
+  const cy = hPx - ((z.y0 + z.y1) / 2) * k;
+  ctx.translate(cx, cy);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = 'rgba(120, 90, 0, 0.75)';
+  ctx.font = `700 ${Math.round(9 * k)}px system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('FINISH', 0, 0);
+  ctx.restore();
 }
 
 function marker(ctx, pt, colour) {

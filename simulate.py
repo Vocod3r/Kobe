@@ -22,7 +22,7 @@ def load_actor(path: str):
     """Rebuild the actor saved by train_policy(save_path=...)."""
     from backend import Actor, SACActor
     ckpt = torch.load(path, map_location='cpu', weights_only=False)
-    if ckpt.get('world') != 'arena':
+    if ckpt.get('world') not in ('arena', 'course'):
         raise ValueError('This policy was not trained in the arena simulator.')
     if ckpt['algorithm'] == 'SAC':
         actor = SACActor(ckpt['obs_dim'], action_dim=ckpt['act_dim'])
@@ -46,14 +46,14 @@ def policy_action(actor, obs: np.ndarray) -> np.ndarray:
 
 
 def run_episode(ir: list[dict], priorities: dict, world_seed: int, actor=None,
-                algorithm: str = 'SAC', weights: dict | None = None) -> dict:
+                algorithm: str = 'SAC', weights: dict | None = None, course: bool = False) -> dict:
     """Run one episode on the arena generated from world_seed and record every tick.
 
     ``weights`` (optional) are the reward weights of an effective config
     (configs.py); the trained policy observes them, so a replay must use the
     same weights it was trained with.
     """
-    env = ArenaEnv(ir, priorities, algorithm, weights=weights)
+    env = ArenaEnv(ir, priorities, algorithm, weights=weights, course=course)
     env.record = True
     obs, _ = env.reset(seed=int(world_seed))
     done = False
@@ -63,6 +63,7 @@ def run_episode(ir: list[dict], priorities: dict, world_seed: int, actor=None,
         done = term or trunc
     return {
         'mode': 'as_written' if actor is None else 'trained',
+        'course': bool(course),
         'worldSeed': int(world_seed),
         'world': env.world.to_dict(),
         'frames': env.frames,

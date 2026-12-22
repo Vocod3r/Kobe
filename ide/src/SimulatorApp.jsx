@@ -10,6 +10,11 @@ import ArenaReplay, { commandLabel } from './ArenaReplay';
 const PRIORITY_KEYS = ['safety', 'efficiency', 'comfort', 'curiosity'];
 const FIRST_ARENA = 2027;
 
+const MODES = [
+  { key: 'free', label: 'Free arena', hint: 'explore' },
+  { key: 'course', label: 'Obstacle course', hint: 'reach the yellow finish' },
+];
+
 const TRAIN_LENGTHS = [
   { level: 1, label: 'Quick', hint: 'about 1 min' },
   { level: 2, label: 'Standard', hint: 'about 3 min' },
@@ -41,13 +46,18 @@ export default function SimulatorApp() {
   const [trainLevel, setTrainLevel] = useState(1);
   const [frame, setFrame] = useState(null);
   const [error, setError] = useState(null);
+  const [mode, setMode] = useState('free');
+  const [toast, setToast] = useState(null);           // { time, label } when the shown robot finishes
   const programRef = useRef(null);
+  const modeRef = useRef('free');
+  const toastShownFor = useRef(null);
 
   const api = typeof window !== 'undefined' ? window.kobe : undefined;
 
   const simulate = useCallback(async (prog, seed, policyPath) => {
     const payload = {
       ir: prog.ir, priorities: prog.priorities, algorithm: prog.algorithm, worldSeed: seed,
+      course: modeRef.current === 'course',
     };
     if (policyPath) payload.policyPath = policyPath;
     return api.simulate(payload);
@@ -101,13 +111,13 @@ export default function SimulatorApp() {
     try {
       const res = await api.train({
         ir: prog.ir, priorities: prog.priorities, algorithm: prog.algorithm,
-        trialLevel: trainLevel, worldSeed: arena, world: 'arena',
+        trialLevel: trainLevel, worldSeed: arena, world: mode === 'course' ? 'course' : 'arena',
       });
       if (programRef.current !== prog) return;
       setTrained({
         policyPath: res.policyPath, rollout: res.rollout, eval: res.metrics,
         steps: res.trainingSteps, stoppedEarly: res.stoppedEarly, level: trainLevel,
-        algorithm: res.algorithm,
+        algorithm: res.algorithm, mode,
       });
       setView('trained');
     } catch (err) {
@@ -147,7 +157,51 @@ export default function SimulatorApp() {
     }
   };
 
+  const switchMode = async (next) => {
+    if (!program || busy || next === mode) return;
+    const prog = program;
+    modeRef.current = next;
+    setMode(next);
+    setArena(FIRST_ARENA);
+    setToast(null);
+    setBusy('running');
+    setError(null);
+    try {
+      const [aw, tr] = await Promise.all([
+        simulate(prog, FIRST_ARENA, null),
+        trained ? simulate(prog, FIRST_ARENA, trained.policyPath) : Promise.resolve(null),
+      ]);
+      if (programRef.current !== prog) return;
+      setAsWritten(aw);
+      if (tr) setTrained((t) => (t ? { ...t, rollout: tr } : t));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const shown = view === 'trained' && trained ? trained.rollout : asWritten;
+
+  // "Course completed" notification: fires once per replay, when playback
+  // reaches the tick the robot entered the finish zone.
+  useEffect(() => {
+    if (!frame?.finished || !shown?.course || toastShownFor.current === shown) return undefined;
+    toastShownFor.current = shown;
+    setToast({
+      time: shown.metrics?.completionTimeS,
+      label: view === 'trained' && trained ? 'Trained robot' : 'Program as written',
+    });
+    const id = setTimeout(() => setToast(null), 6000);
+    return () => clearTimeout(id);
+  }, [frame, shown, view, trained]);
+
+  // A new replay (new run, new arena, other view) can show the toast again.
+  useEffect(() => {
+    toastShownFor.current = null;
+    setToast(null);
+  }, [shown]);
+
   const ghost = view === 'trained' && trained ? asWritten : null;
   const sensors = shown?.sensors || [];
   const pct = progress?.total ? Math.round((progress.step / progress.total) * 100) : 0;
@@ -170,7 +224,9 @@ export default function SimulatorApp() {
           </>
         )}
         <div className="spacer" />
-        <span className="sim-arena-label">Arena #{arena - FIRST_ARENA + 1}</span>
+        <span className="sim-arena-label">
+          {mode === 'course' ? 'Course' : 'Arena'} #{arena - FIRST_ARENA + 1}
+        </span>
       </header>
 
       <div className="sim-main">
@@ -198,6 +254,21 @@ export default function SimulatorApp() {
 
           {error && <p className="sim-error">{error}</p>}
 
+
+          <div className="sim-stage-wrap">
+          {toast && (
+            <div className="sim-toast" role="status" aria-live="polite">
+              <span className="sim-toast-icon" aria-hidden="true">✓</span>
+              <div>
+                <strong>Course completed!</strong>
+                <span>
+                  {toast.label} reached the finish
+                  {typeof toast.time === 'number' ? ` in ${toast.time.toFixed(1)} s` : ''}.
+                </span>
+              </div>
+              <button className="sim-toast-close" aria-label="Dismiss" onClick={() => setToast(null)}>×</button>
+            </div>
+          )}
           {shown ? (
             <ArenaReplay rollout={shown} ghost={ghost} onFrame={setFrame} showStatus={false} />
           ) : (
@@ -205,6 +276,7 @@ export default function SimulatorApp() {
               {busy === 'running' ? 'Placing your robot in the arena…' : !error && 'Waiting for a program from the editor…'}
             </div>
           )}
+          </div>
 
           <p className="sim-caption">
             {view === 'trained' && trained
@@ -215,12 +287,31 @@ export default function SimulatorApp() {
 
         <aside className="sim-side">
           <div className="sim-card">
+            <h2>World</h2>
+            <div className="sim-seg two" role="radiogroup" aria-label="World">
+              {MODES.map((m) => (
+                <button
+                  key={m.key}
+                  role="radio"
+                  aria-checked={mode === m.key}
+                  className={mode === m.key ? 'active' : ''}
+                  onClick={() => switchMode(m.key)}
+                  disabled={!program || !!busy}
+                >
+                  {m.label}
+                  <small>{m.hint}</small>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="sim-card">
             <h2>Run</h2>
             <button className="secondary wide" disabled={!program || !!busy} onClick={() => runAsWritten(program, arena)}>
               Run program as written
             </button>
             <button className="secondary wide" disabled={!program || !!busy} onClick={newArena}>
-              New arena
+              {mode === 'course' ? 'New course' : 'New arena'}
             </button>
           </div>
 
@@ -309,6 +400,13 @@ export default function SimulatorApp() {
                   </tr>
                 </thead>
                 <tbody>
+                  {asWritten.course && (
+                    <tr>
+                      <th scope="row">Course<small>finish time, if reached</small></th>
+                      <td className="nowrap">{courseCell(asWritten)}</td>
+                      <td className="nowrap">{trained?.rollout ? courseCell(trained.rollout) : '—'}</td>
+                    </tr>
+                  )}
                   {RESULT_ROWS.map((row) => (
                     <tr key={row.key}>
                       <th scope="row">
@@ -329,7 +427,10 @@ export default function SimulatorApp() {
               <p className="hint-text">
                 Across {trained.eval.episodes} test arenas the trained robot averaged{' '}
                 {trained.eval.meanSpeedCmS} cm/s and finished {trained.eval.collisionFreeEpisodes}% of runs
-                without a collision.
+                without a collision
+                {typeof trained.eval.courseCompletedEpisodes === 'number'
+                  ? `; it completed ${trained.eval.courseCompletedEpisodes}% of the courses`
+                  : ''}.
               </p>
             )}
           </div>
@@ -357,6 +458,11 @@ function SensorRow({ sensor, value }) {
       <dd>{shown}</dd>
     </>
   );
+}
+
+function courseCell(ro) {
+  if (!ro?.course) return '—';
+  return ro.metrics?.courseCompleted ? `✓ ${Number(ro.metrics.completionTimeS).toFixed(1)} s` : 'not finished';
 }
 
 function fmt(v, row) {

@@ -583,10 +583,79 @@ button.wide {
   flex-shrink: 0;
 }
 
+.sim-stage-wrap {
+  position: relative;
+  width: 100%;
+  max-width: max(420px, calc((100vh - 300px) * 4 / 3));
+}
+
 .sim-stage .replay,
 .sim-stage .sim-placeholder {
   width: 100%;
-  max-width: max(420px, calc((100vh - 270px) * 4 / 3));
+}
+
+/* ── Obstacle course ──────────────────────────────────────────────────────── */
+
+.sim-seg.two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
+.sim-results td.nowrap {
+  white-space: nowrap;
+}
+
+.sim-toast {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px 12px 12px;
+  border-radius: 10px;
+  background: #1f883d;
+  color: #fff;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  animation: sim-toast-in 0.25s ease-out;
+  min-width: 260px;
+}
+
+.sim-toast div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.85rem;
+}
+
+.sim-toast strong {
+  font-size: 1rem;
+}
+
+.sim-toast-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  font-weight: 700;
+}
+
+.sim-toast-close {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: #fff;
+  font-size: 1.2rem;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+@keyframes sim-toast-in {
+  from { opacity: 0; transform: translate(-50%, -8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
 }
 
 /* ── Inspector (explain.py) ───────────────────────────────────────────────── */

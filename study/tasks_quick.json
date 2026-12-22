@@ -1,0 +1,399 @@
+{
+ "version": 1,
+ "trialLevel": 1,
+ "seed": 1,
+ "notes": [
+  "Configurations are written in priority terms (safety, efficiency, comfort, curiosity).",
+  "The baseline shows the same configurations translated with configs.baseline_from_priorities,",
+  "so both interfaces present and can reach exactly the same robots.",
+  "Only safety/efficiency (Kobe) and collision penalty/speed reward (baseline) are editable in the",
+  "study, in steps of 0.25; the other controls are shown but locked at their defaults. This keeps",
+  "every reachable configuration pre-trained (study/pretrain.py) and makes the control vocabulary",
+  "the only difference between the interfaces.",
+  "Prediction pairs change one control by at least two steps; each was checked on the pre-trained robots of both scenario sets (study/pretrain_report.json)."
+ ],
+ "editable": {
+  "kobe": [
+   "safety",
+   "efficiency"
+  ],
+  "baseline": [
+   "w_collision",
+   "w_speed"
+  ],
+  "step": 0.25
+ },
+ "locked": {
+  "comfort": 0.5,
+  "curiosity": 0.5
+ },
+ "counterbalance": {
+  "description": "Participant number n (1-based). Three factors cycle over 8 participants.",
+  "kobeFirst": "n is odd",
+  "setForFirstBlock": "A if floor((n-1)/2) is even, else B",
+  "inspectorOnFault": "fault_a if floor((n-1)/4) is even, else fault_b"
+ },
+ "programs": {
+  "practice": "algorithm SAC\nhardware {\n    target: EV3\n    motors: [A, B]\n    sensors: [dist@1, touch@2]\n}\nloop (12) {\n    walk forward normally;\n    turn left;\n}\n",
+  "A": "algorithm SAC\nhardware {\n    target: EV3\n    motors: [A, B]\n    sensors: [dist@1, touch@2]\n}\nloop (25) {\n    observe(dist) {\n        dist < 20 cm then { turn right; } else { walk forward normally; }\n    }\n}\n",
+  "B": "algorithm SAC\nhardware {\n    target: EV3\n    motors: [A, B]\n    sensors: [dist@1, touch@2]\n}\nloop (25) {\n    observe(dist) {\n        dist < 20 cm then { turn left; } else { walk forward normally; }\n    }\n}\n"
+ },
+ "arenas": {
+  "practice": 3001,
+  "A": {
+   "specify": 3101,
+   "predict": 3102,
+   "modify": 3103,
+   "fault_a": 3104,
+   "fault_b": 3105,
+   "explain": 3106,
+   "transfer": 3107
+  },
+  "B": {
+   "specify": 3201,
+   "predict": 3202,
+   "modify": 3203,
+   "fault_a": 3204,
+   "fault_b": 3205,
+   "explain": 3206,
+   "transfer": 3207
+  }
+ },
+ "metrics": [
+  {
+   "key": "meanSpeedCmS",
+   "label": "Average speed",
+   "unit": "cm/s",
+   "digits": 1
+  },
+  {
+   "key": "collisions",
+   "label": "Collisions",
+   "unit": "",
+   "digits": 1
+  },
+  {
+   "key": "nearSpeedCmS",
+   "label": "Speed when close to obstacles",
+   "unit": "cm/s",
+   "digits": 1
+  },
+  {
+   "key": "jerk",
+   "label": "Jerkiness",
+   "unit": "",
+   "digits": 3
+  },
+  {
+   "key": "cellsVisited",
+   "label": "Ground covered",
+   "unit": "cells",
+   "digits": 0
+  }
+ ],
+ "blockTasks": [
+  {
+   "id": "practice",
+   "type": "configure",
+   "program": "practice",
+   "arena": "practice",
+   "scored": false,
+   "inspector": "on",
+   "title": "Practice",
+   "goal": "Get to know the controls. Change them, press Run, and watch how the robot drives. Press Done when you are ready to start.",
+   "start": {
+    "safety": 0.5,
+    "efficiency": 0.5
+   }
+  },
+  {
+   "id": "specify",
+   "type": "configure",
+   "arena": "specify",
+   "inspector": "off",
+   "title": "Task 1: Specify",
+   "goal": "Set the controls so the robot moves as safely as possible around obstacles. Press Run as often as you like, then Submit.",
+   "start": {
+    "safety": 0.5,
+    "efficiency": 0.5
+   },
+   "success": [
+    {
+     "key": "safety",
+     "op": ">=",
+     "value": 0.75
+    },
+    {
+     "key": "safety",
+     "op": ">",
+     "ref": "efficiency"
+    }
+   ]
+  },
+  {
+   "id": "predict1",
+   "type": "predict",
+   "arena": "predict",
+   "inspector": "off",
+   "title": "Task 2: Predict (1 of 4)",
+   "question": "Which robot will drive more slowly when it is close to an obstacle?",
+   "metric": "nearSpeedCmS",
+   "better": "lower",
+   "a": {
+    "safety": 0.0,
+    "efficiency": 0.25
+   },
+   "b": {
+    "safety": 1.0,
+    "efficiency": 0.25
+   }
+  },
+  {
+   "id": "predict2",
+   "type": "predict",
+   "arena": "predict",
+   "inspector": "off",
+   "title": "Task 2: Predict (2 of 4)",
+   "question": "Which robot will travel faster overall?",
+   "metric": "meanSpeedCmS",
+   "better": "higher",
+   "a": {
+    "safety": 0.5,
+    "efficiency": 1.0
+   },
+   "b": {
+    "safety": 0.5,
+    "efficiency": 0.25
+   }
+  },
+  {
+   "id": "predict3",
+   "type": "predict",
+   "arena": "predict",
+   "inspector": "off",
+   "title": "Task 2: Predict (3 of 4)",
+   "question": "Which robot will bump into obstacles more often?",
+   "metric": "collisions",
+   "better": "higher",
+   "a": {
+    "safety": 0.25,
+    "efficiency": 0.75
+   },
+   "b": {
+    "safety": 0.75,
+    "efficiency": 0.75
+   }
+  },
+  {
+   "id": "predict4",
+   "type": "predict",
+   "arena": "predict",
+   "inspector": "off",
+   "title": "Task 2: Predict (4 of 4)",
+   "question": "Which robot will drive more slowly when it is close to an obstacle?",
+   "metric": "nearSpeedCmS",
+   "better": "lower",
+   "a": {
+    "safety": 0.5,
+    "efficiency": 0.25
+   },
+   "b": {
+    "safety": 0.0,
+    "efficiency": 0.25
+   }
+  },
+  {
+   "id": "modify",
+   "type": "configure",
+   "arena": "modify",
+   "inspector": "off",
+   "title": "Task 3: Modify",
+   "goal": "This robot is careful but slow. Make it faster without making it any less careful near obstacles.",
+   "start": {
+    "safety": 0.75,
+    "efficiency": 0.25
+   },
+   "success": [
+    {
+     "key": "efficiency",
+     "op": ">",
+     "value": 0.25
+    },
+    {
+     "key": "safety",
+     "op": ">=",
+     "value": 0.75
+    }
+   ]
+  },
+  {
+   "id": "fault_a",
+   "type": "configure",
+   "arena": "fault_a",
+   "inspector": "assigned",
+   "fault": true,
+   "title": "Task 4: Debug",
+   "goal": "This robot keeps bumping into obstacles. Change the controls so it stops doing that, then Submit.",
+   "start": {
+    "safety": 0.0,
+    "efficiency": 1.0
+   },
+   "success": [
+    {
+     "key": "safety",
+     "op": ">=",
+     "value": 0.5
+    }
+   ]
+  },
+  {
+   "id": "transfer_a",
+   "type": "predict",
+   "arena": "transfer",
+   "inspector": "off",
+   "transfer": true,
+   "title": "Task 4: Debug (follow-up)",
+   "question": "Which robot will bump into obstacles less often?",
+   "metric": "collisions",
+   "better": "lower",
+   "a": {
+    "safety": 0.25,
+    "efficiency": 0.25
+   },
+   "b": {
+    "safety": 1.0,
+    "efficiency": 1.0
+   }
+  },
+  {
+   "id": "fault_b",
+   "type": "configure",
+   "arena": "fault_b",
+   "inspector": "assigned",
+   "fault": true,
+   "title": "Task 5: Debug",
+   "goal": "This robot crawls along even when nothing is in its way. Make it move briskly without becoming careless near obstacles, then Submit.",
+   "start": {
+    "safety": 1.0,
+    "efficiency": 0.0
+   },
+   "success": [
+    {
+     "key": "efficiency",
+     "op": ">=",
+     "value": 0.5
+    },
+    {
+     "key": "safety",
+     "op": ">=",
+     "value": 0.5
+    }
+   ]
+  },
+  {
+   "id": "transfer_b",
+   "type": "predict",
+   "arena": "transfer",
+   "inspector": "off",
+   "transfer": true,
+   "title": "Task 5: Debug (follow-up)",
+   "question": "Which robot will travel faster overall?",
+   "metric": "meanSpeedCmS",
+   "better": "higher",
+   "a": {
+    "safety": 0.75,
+    "efficiency": 1.0
+   },
+   "b": {
+    "safety": 0.75,
+    "efficiency": 0.0
+   }
+  },
+  {
+   "id": "explain",
+   "type": "explain",
+   "arena": "explain",
+   "inspector": "on",
+   "title": "Task 6: Explain",
+   "config": {
+    "safety": 0.75,
+    "efficiency": 0.5
+   },
+   "prompt": "Watch this robot. In your own words, explain why the robot behaves the way it does, and how its settings lead to that behaviour."
+  },
+  {
+   "id": "questionnaire",
+   "type": "questionnaire",
+   "title": "About this interface"
+  }
+ ],
+ "sus": [
+  "I think that I would like to use this system frequently.",
+  "I found the system unnecessarily complex.",
+  "I thought the system was easy to use.",
+  "I think that I would need the support of a technical person to be able to use this system.",
+  "I found the various functions in this system were well integrated.",
+  "I thought there was too much inconsistency in this system.",
+  "I would imagine that most people would learn to use this system very quickly.",
+  "I found the system very cumbersome to use.",
+  "I felt very confident using the system.",
+  "I needed to learn a lot of things before I could get going with this system."
+ ],
+ "customItems": [
+  "I understood how each control would change the robot's behaviour.",
+  "I felt in control of how the robot behaved.",
+  "I could predict what the robot would do before I saw it.",
+  "I trusted the robot to behave the way I had set it up."
+ ],
+ "rlKnowledgePretest": [
+  {
+   "q": "In reinforcement learning, what is a reward?",
+   "options": [
+    "A number the agent tries to maximise over time",
+    "The final score shown to the user",
+    "A rule the programmer writes for each situation",
+    "I don't know"
+   ],
+   "answer": 0
+  },
+  {
+   "q": "What does a discount factor (gamma) close to 1 mean?",
+   "options": [
+    "Future rewards count almost as much as immediate ones",
+    "The agent learns faster",
+    "Rewards are smaller",
+    "I don't know"
+   ],
+   "answer": 0
+  },
+  {
+   "q": "What does a higher learning rate do?",
+   "options": [
+    "Makes each training update larger",
+    "Makes the robot move faster",
+    "Gives the agent more reward",
+    "I don't know"
+   ],
+   "answer": 0
+  },
+  {
+   "q": "Why do RL agents explore?",
+   "options": [
+    "To discover actions that might lead to more reward",
+    "To avoid obstacles",
+    "To save training time",
+    "I don't know"
+   ],
+   "answer": 0
+  },
+  {
+   "q": "Have you trained a reinforcement-learning agent before?",
+   "options": [
+    "Yes, several times",
+    "Once or twice",
+    "No, never"
+   ],
+   "answer": null
+  }
+ ]
+}

@@ -28,7 +28,7 @@ from gymnasium import spaces
 
 from ir_trace_executor import IRTraceExecutor
 from reference_interpreter import Scenario
-from sim2d import DT, Robot2D, World, random_world
+from sim2d import DT, SENSOR_OFFSET, Robot2D, World, course_world, random_world
 
 BASE_SPEED_CM_S = 15.0         # "walk forward normally"
 MAX_SPEED_CM_S = 45.0          # "run forward quickly" = 15 * 1.5 * 2
@@ -39,6 +39,7 @@ MOVE_TICKS = 10                       # walk/run lasts 1 s
 STOP_TICKS = 2
 MAX_WAIT_TICKS = 100
 MAX_EPISODE_TICKS = 300               # 30 s of robot time
+COURSE_EPISODE_TICKS = 450            # obstacle courses get 45 s
 INSTR_BUDGET = 500                    # control-flow instructions per command fetch
 CELL_CM = 10.0
 SAFE_CLEARANCE_CM = 25.0
@@ -101,8 +102,8 @@ class ArenaEnv(gym.Env):
 
     def __init__(self, ir: list[dict], priorities: dict, algorithm: str = 'SAC',
                  world: World | None = None, randomize: bool = True,
-                 sensor_noise: bool = True, max_ticks: int = MAX_EPISODE_TICKS,
-                 weights: dict | None = None):
+                 sensor_noise: bool = True, max_ticks: int | None = None,
+                 weights: dict | None = None, course: bool = False):
         super().__init__()
         self.ir_program = ir
         self.priorities = {k: float(priorities.get(k, 0.5)) for k in ('safety', 'efficiency', 'comfort', 'curiosity')}
@@ -117,7 +118,10 @@ class ArenaEnv(gym.Env):
         self.fixed_world = world
         self.randomize = randomize and world is None
         self.sensor_noise = sensor_noise
-        self.max_ticks = max_ticks
+        # course=True: obstacle courses (sim2d.course_world) with a finish strip;
+        # reaching it completes the course and ends the run.
+        self.course = course
+        self.max_ticks = max_ticks or (COURSE_EPISODE_TICKS if course else MAX_EPISODE_TICKS)
         self.sensors = declared_sensors(ir)
         self.action_space = spaces.Box(0.0, 1.0, shape=(2,), dtype=np.float32)
         self.observation_space = spaces.Box(-1.0, 1.0, shape=(OBS_DIM,), dtype=np.float32)
@@ -131,7 +135,12 @@ class ArenaEnv(gym.Env):
         super().reset(seed=seed)
         if seed is not None:
             self._np_rng = np.random.default_rng(seed)
-        world = self.fixed_world or (random_world(self._np_rng) if self.randomize else World())
+        if self.fixed_world:
+            world = self.fixed_world
+        elif self.course:
+            world = course_world(self._np_rng)
+        else:
+            world = random_world(self._np_rng) if self.randomize else World()
         self.world = world
         self.robot = Robot2D(world, self._np_rng, sensor_noise=self.sensor_noise)
         self.executor = LiveIRExecutor(self.ir_program, LiveScenario(self.robot))
@@ -147,6 +156,8 @@ class ArenaEnv(gym.Env):
                    'moving_ticks': 0, 'cmd_counts': {}, 'near_speed_sum': 0.0,
                    'near_speed_n': 0, 'risk': 0.0}
         self.program_done = False
+        self.course_completed = False
+        self.completed_tick = None
         self.frames = []
         self._last_applied = None
         self._fetch_command()
@@ -207,12 +218,20 @@ class ArenaEnv(gym.Env):
         self.ep['risk'] += near
 
         self._tick_cmd = self.cmd          # the command this tick executed, for the replay
-        if self.cmd_ticks_left <= 0:
+        finish = self.world.finish
+        just_finished = False
+        if finish is not None and not self.course_completed and self._over_finish(finish):
+            self.course_completed = True
+            self.completed_tick = self.ticks
+            just_finished = True
+        if self.cmd_ticks_left <= 0 and not self.course_completed:
             self._fetch_command()
-        terminated = self.program_done
+        terminated = self.program_done or self.course_completed
         truncated = self.ticks >= self.max_ticks and not terminated
         if self.record:
             self._record_frame(reward, res['newCollision'])
+            if just_finished:
+                self.frames[-1]['finished'] = True
         return self._obs(), float(reward), terminated, truncated, {}
 
     # ── program execution ────────────────────────────────────────────────────
@@ -319,6 +338,14 @@ class ArenaEnv(gym.Env):
             'reward': round(float(reward), 4),
         })
 
+    def _over_finish(self, finish) -> bool:
+        """True when the robot centre or its colour-sensor point is in the finish
+        zone, so a program that stops on `colour is yellow` counts as finished."""
+        r = self.robot
+        sx = r.x + SENSOR_OFFSET * math.cos(r.theta)
+        sy = r.y + SENSOR_OFFSET * math.sin(r.theta)
+        return finish.contains(r.x, r.y) or finish.contains(sx, sy)
+
     def episode_metrics(self) -> dict:
         e = self.ep
         cells = len(self.visits)
@@ -335,4 +362,7 @@ class ArenaEnv(gym.Env):
             'cellsVisited': cells,
             'ticks': self.ticks,
             'programFinished': bool(self.program_done),
+            **({'courseCompleted': bool(self.course_completed),
+                'completionTimeS': round(self.completed_tick * DT, 1) if self.completed_tick else None}
+               if self.course else {}),
         }

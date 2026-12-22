@@ -428,10 +428,15 @@ def _evaluate_arena(env, actor, episodes: int = 20) -> dict:
             obs, _, term, trunc, _ = env.step(action)
             done = term or trunc
         per_ep.append(env.episode_metrics())
-    keys = [k for k in per_ep[0] if isinstance(per_ep[0][k], (int, float)) and not isinstance(per_ep[0][k], bool)]
+    keys = [k for k in per_ep[0]
+            if all(isinstance(m.get(k), (int, float)) and not isinstance(m.get(k), bool) for m in per_ep)]
     metrics = {k: round(float(np.mean([m[k] for m in per_ep])), 3) for k in keys}
     metrics['collisionFreeEpisodes'] = round(100.0 * np.mean([m['collisions'] == 0 for m in per_ep]), 1)
     metrics['programFinishedEpisodes'] = round(100.0 * np.mean([m['programFinished'] for m in per_ep]), 1)
+    if 'courseCompleted' in per_ep[0]:
+        metrics['courseCompletedEpisodes'] = round(100.0 * np.mean([m['courseCompleted'] for m in per_ep]), 1)
+        times = [m['completionTimeS'] for m in per_ep if m['courseCompleted']]
+        metrics['completionTimeS'] = round(float(np.mean(times)), 2) if times else None
     metrics['episodes'] = episodes
     return metrics
 
@@ -458,7 +463,8 @@ def train_policy(
     networks are created, exactly like CleanRL's seeding block.  The IDE path
     (train_ipc.py without a seed) is unchanged.
 
-    ``world`` selects the simulator: ``'legacy'`` (default) is the original
+    ``world`` selects the simulator (``'course'`` is the arena with the
+    obstacle-course layout and a yellow finish zone): ``'legacy'`` (default) is the original
     one-knob IR simulator that produced the published sweep results and is kept
     byte-for-byte for reproducibility; ``'arena'`` is the 2D differential-drive
     arena (``arena_env.ArenaEnv``) used by the IDE, where the policy steers a
@@ -485,17 +491,19 @@ def train_policy(
         torch.manual_seed(seed)
         torch.backends.cudnn.deterministic = True
 
-    if world == 'arena':
+    course = world == 'course'
+    is_arena = world in ('arena', 'course')
+    if is_arena:
         from arena_env import ArenaEnv
         env = ArenaEnv(ir, priorities, alg,
-                       weights=effective['weights'] if effective else None)
+                       weights=effective['weights'] if effective else None, course=course)
         if seed is not None:
             env.reset(seed=seed)
     else:
         env = KobeEnv(ir, priorities, alg)
     obs_dim = env.observation_space.shape[0]
     act_dim = int(env.action_space.shape[0])
-    evaluate = _evaluate_arena if world == 'arena' else _evaluate
+    evaluate = _evaluate_arena if is_arena else _evaluate
 
     if alg == 'random':
         metrics = evaluate(env, None)
@@ -507,10 +515,10 @@ def train_policy(
             'priorities': priorities,
             'world': world,
         }
-        if world == 'arena':
+        if is_arena:
             from simulate import run_episode
             out['rollout'] = run_episode(ir, priorities, ARENA_EVAL_SEED if replay_seed is None else replay_seed,
-                                         None, alg, weights=env.weights)
+                                         None, alg, weights=env.weights, course=course)
         return out
 
     device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -756,10 +764,10 @@ def train_policy(
         'priorities': priorities,
         'world': world,
     }
-    if world == 'arena':
+    if is_arena:
         from simulate import run_episode
         result['rollout'] = run_episode(ir, priorities, ARENA_EVAL_SEED if replay_seed is None else replay_seed,
-                                        actor, alg, weights=env.weights)
+                                        actor, alg, weights=env.weights, course=course)
     if save_path:
         torch.save({'actor': actor.state_dict(), 'algorithm': alg, 'world': world,
                     'obs_dim': obs_dim, 'act_dim': act_dim, 'priorities': priorities,
