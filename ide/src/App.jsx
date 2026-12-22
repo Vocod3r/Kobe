@@ -46,19 +46,24 @@ function App() {
   const [generatedFile, setGeneratedFile] = useState('train');
   const [simOpened, setSimOpened] = useState(false);
   const [error, setError] = useState(null);
+  const [compiledSource, setCompiledSource] = useState(null);   // the source compileResult belongs to
   const debounceRef = useRef(null);
+  const compileSeq = useRef(0);
 
   const compile = useCallback(async (text) => {
     if (!window.kobe) {
       setError('Not running in Electron — IPC unavailable.');
       return;
     }
+    const seq = ++compileSeq.current;
     try {
       setError(null);
       const result = await window.kobe.compile({ source: text, trialLevel: 2, target: 'rl' });
+      if (seq !== compileSeq.current) return;   // a newer edit is already compiling
       setCompileResult(result);
+      setCompiledSource(text);
     } catch (err) {
-      setError(err.message);
+      if (seq === compileSeq.current) setError(err.message);
     }
   }, []);
 
@@ -71,7 +76,7 @@ function App() {
   // Hand the compiled program to the simulator window (opens it, or brings it
   // forward with the new program if it is already open).
   const openSimulator = async () => {
-    if (!compileResult || compileResult.blocked || !compileResult.ir) return;
+    if (!upToDate || !compileResult || compileResult.blocked || !compileResult.ir) return;
     try {
       setError(null);
       await window.kobe.openSimulator({
@@ -87,6 +92,9 @@ function App() {
   };
 
   const blocked = compileResult?.blocked;
+  // The blocks changed since the last compile finished: running now would send
+  // the previous program to the simulator.
+  const upToDate = compiledSource === source;
   const diagnostics = compileResult?.diagnostics || [];
   const codeFiles = compileResult?.code || {};
   const priorities = compileResult?.priorities;
@@ -102,8 +110,8 @@ function App() {
         <button className="secondary" onClick={() => compile(source)}>
           Recompile
         </button>
-        <button onClick={openSimulator} disabled={blocked || !compileResult?.ir}>
-          Run in Simulator
+        <button onClick={openSimulator} disabled={!upToDate || blocked || !compileResult?.ir}>
+          {upToDate ? 'Run in Simulator' : 'Compiling…'}
         </button>
       </header>
 
@@ -232,8 +240,9 @@ function App() {
 
       <footer className="status-bar">
         {error && <span style={{ color: 'var(--error)' }}>{error}</span>}
-        {!error && blocked && <span className="blocked">Fix the warnings before running</span>}
-        {!error && !blocked && compileResult?.ir && (
+        {!error && !upToDate && <span>Compiling your blocks…</span>}
+        {!error && upToDate && blocked && <span className="blocked">Fix the warnings before running</span>}
+        {!error && upToDate && !blocked && compileResult?.ir && (
           <span className="ready">Ready to run</span>
         )}
       </footer>
